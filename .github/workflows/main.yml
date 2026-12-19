@@ -14,13 +14,10 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
 
-      - name: Download Jameel Noori Font
-        run: |
-          mkdir -p app/src/main/res/font
-          wget -q "https://github.com/INT-NIT/DigitalMushaf/raw/master/app/src/main/res/font/jameel_noori_nastaleeq.ttf" -O app/src/main/res/font/jameel_noori.ttf || true
-
       - name: Create Project Files
-        run: python3 build_widget.py
+        run: |
+          python3 build_widget.py
+          python3 build_extras.py
 
       - name: Generate Gradle Wrapper
         run: |
