@@ -1,20 +1,25 @@
 # Runs AFTER build_widget.py.
-# Replaces the simple widgets with 5 custom-drawn (Canvas) professional widgets:
-#   Flip Dark, Flip Gold, Emerald (progress ring), Slate (schedule list), Minimal.
-# Also adds: launcher screen with live previews, lock-screen countdown notification,
-# and a 1-minute refresh so the next-prayer name never gets stuck.
+# 5 custom-drawn widgets with LIVE SECONDS (Flip Dark, Flip Gold, Emerald Ring,
+# Slate List, Minimal), a Kaaba illustration, a professional custom notification,
+# and a foreground service that ticks the widgets every second while the screen is on.
+# Optional: put a photo named kaaba.png in the repo root and it is used instead of the drawing.
 import os
+import shutil
 
 PKG = 'app/src/main/java/com/gujrat/prayerwidget/'
 RES = 'app/src/main/res/'
-for d in (PKG, RES + 'layout', RES + 'xml'):
+for d in (PKG, RES + 'layout', RES + 'xml', RES + 'drawable', RES + 'drawable-nodpi'):
     os.makedirs(d, exist_ok=True)
 
 def w(path, text):
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)
 
-# ------------------------------------------------ one tiny layout for all widgets
+if os.path.exists('kaaba.png'):
+    shutil.copy('kaaba.png', RES + 'drawable-nodpi/kaaba.png')
+    print('Custom kaaba.png used')
+
+# ------------------------------------------------ widget layout (one image)
 w(RES + 'layout/widget_canvas.xml', '''<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -46,6 +51,65 @@ info('emerald', 250, 140, 4, 2)
 info('slate', 250, 140, 4, 2)
 info('minimal', 110, 70, 2, 1)
 
+# ------------------------------------------------ notification drawables
+w(RES + 'drawable/bg_notif.xml', '''<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:startColor="#1A2230" android:endColor="#0B0F15" android:angle="270"/>
+    <corners android:radius="16dp"/>
+    <stroke android:width="1dp" android:color="#2234D399"/>
+</shape>
+''')
+w(RES + 'drawable/ic_notif.xml', '''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4,8 L14,8 L14,20 L4,20 Z"/>
+    <path android:fillColor="#CCFFFFFF" android:pathData="M14,8 L20,6 L20,18 L14,20 Z"/>
+    <path android:fillColor="#99FFFFFF" android:pathData="M4,8 L10,6 L20,6 L14,8 Z"/>
+</vector>
+''')
+
+# ------------------------------------------------ notification layouts
+def top_row():
+    return '''    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:id="@+id/n_icon" android:layout_width="42dp" android:layout_height="42dp" android:scaleType="fitCenter"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginLeft="10dp" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="NEXT PRAYER" android:textColor="#8B93A1" android:textSize="9sp" android:textStyle="bold" android:letterSpacing="0.1"/>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView android:id="@+id/n_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Asr" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold"/>
+                <TextView android:id="@+id/n_urdu" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="7dp" android:text="\u0639\u0635\u0631" android:textColor="#34D399" android:textSize="19sp" android:fontFamily="@font/jameel_noori_nastaleeq"/>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="right">
+            <Chronometer android:id="@+id/n_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="25sp" android:textStyle="bold" android:fontFamily="sans-serif-condensed"/>
+            <TextView android:id="@+id/n_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="at 5:03 PM" android:textColor="#34D399" android:textSize="10sp" android:textStyle="bold"/>
+        </LinearLayout>
+    </LinearLayout>
+'''
+
+w(RES + 'layout/notif_collapsed.xml',
+  '<?xml version="1.0" encoding="utf-8"?>\n'
+  '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/bg_notif" android:padding="8dp">\n'
+  + top_row() + '</LinearLayout>\n')
+
+URDU = {'fajr': '\u0641\u062c\u0631', 'dhuhr': '\u0638\u06c1\u0631', 'asr': '\u0639\u0635\u0631',
+        'maghrib': '\u0645\u063a\u0631\u0628', 'isha': '\u0639\u0634\u0627\u0621'}
+cols = ''
+for i, k in enumerate(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']):
+    cols += (
+        '        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:gravity="center">\n'
+        f'            <TextView android:id="@+id/n_p{i}_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="{URDU[k]}" android:textColor="#CCFFFFFF" android:textSize="14sp" android:fontFamily="@font/jameel_noori_nastaleeq"/>\n'
+        f'            <TextView android:id="@+id/n_p{i}_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5:03 PM" android:textColor="#99FFFFFF" android:textSize="10sp" android:textStyle="bold"/>\n'
+        '        </LinearLayout>\n')
+w(RES + 'layout/notif_expanded.xml',
+  '<?xml version="1.0" encoding="utf-8"?>\n'
+  '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/bg_notif" android:padding="8dp">\n'
+  + top_row() +
+  '    <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:layout_marginBottom="6dp" android:background="#22FFFFFF"/>\n'
+  '    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:weightSum="5">\n'
+  + cols + '    </LinearLayout>\n'
+  '    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:text="Prepared by Arslan Aslam Gujrat Police" android:textColor="#55FFFFFF" android:textSize="8sp"/>\n'
+  '</LinearLayout>\n')
+
 # ----------------------------------------------------------------- manifest
 def receiver(cls, label, inf):
     return (f'        <receiver android:name=".{cls}" android:exported="true" android:label="{label}">\n'
@@ -58,6 +122,8 @@ w('app/src/main/AndroidManifest.xml',
   '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
   '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
   '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
+  '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+  '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n'
   '    <application android:allowBackup="true" android:label="Prayer Widget"\n'
   '        android:icon="@android:drawable/ic_menu_recent_history"\n'
   '        android:theme="@android:style/Theme.DeviceDefault">\n'
@@ -67,6 +133,9 @@ w('app/src/main/AndroidManifest.xml',
   '                <category android:name="android.intent.category.LAUNCHER" />\n'
   '            </intent-filter>\n'
   '        </activity>\n'
+  '        <service android:name=".CountdownService" android:exported="false" android:foregroundServiceType="specialUse">\n'
+  '            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Live prayer countdown in seconds for home screen widgets and notification" />\n'
+  '        </service>\n'
   + receiver('FlipDarkWidget', 'Prayer - Flip Dark', 'widget_info_flipdark')
   + receiver('FlipGoldWidget', 'Prayer - Flip Gold', 'widget_info_flipgold')
   + receiver('EmeraldWidget', 'Prayer - Emerald Ring', 'widget_info_emerald')
@@ -84,28 +153,29 @@ w('app/src/main/AndroidManifest.xml',
   '    </application>\n'
   '</manifest>\n')
 
-# old files from build_widget.py that are replaced
 for old in ('PrayerWidgetClassic.kt', 'PrayerWidgetGold.kt', 'PrayerWidgetSlate.kt', 'BootReceiver.kt'):
     p = PKG + old
     if os.path.exists(p):
         os.remove(p)
 
-# ================================================================= Kotlin
+# ================================================================= Kotlin: renderer
 w(PKG + 'WidgetRenderer.kt', r'''package com.gujrat.prayerwidget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import java.util.Calendar
-import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
 
 /** Draws every widget style onto a Bitmap, so design is identical on every phone. */
@@ -139,6 +209,8 @@ object WidgetRenderer {
     )
 
     private var urduFace: Typeface? = null
+    private var customKaaba: Bitmap? = null
+    private var customChecked = false
 
     private fun urdu(ctx: Context): Typeface {
         val cached = urduFace
@@ -219,12 +291,16 @@ object WidgetRenderer {
 
     private fun urduName(name: String): String = PrayerCalc.URDU[name] ?: ""
 
-    private fun hm(n: NextPrayer): Pair<Int, Int> {
-        val mins = ceil(n.totalSecs / 60.0).toInt()
-        return Pair(min(mins / 60, 99), mins % 60)
+    /** hours, minutes, seconds left (exact, counts down every second) */
+    private fun hms(n: NextPrayer): IntArray {
+        val s = if (n.totalSecs < 0L) 0L else n.totalSecs
+        val h = min((s / 3600L).toInt(), 99)
+        return intArrayOf(h, ((s % 3600L) / 60L).toInt(), (s % 60L).toInt())
     }
 
     private fun two(v: Int): String = if (v < 10) "0$v" else v.toString()
+
+    private fun timeText(t: IntArray): String = two(t[0]) + ":" + two(t[1]) + ":" + two(t[2])
 
     /** 0..1 : how much of the gap between the previous and next prayer has passed */
     private fun frac(n: NextPrayer): Float {
@@ -249,6 +325,105 @@ object WidgetRenderer {
         return if (total <= 0f) 0f else ((now - prevM) / total).coerceIn(0f, 1f)
     }
 
+    // ------------------------------------------------------------ Kaaba artwork
+    private fun photo(ctx: Context): Bitmap? {
+        if (customChecked) return customKaaba
+        customChecked = true
+        try {
+            val id = ctx.resources.getIdentifier("kaaba", "drawable", ctx.packageName)
+            if (id != 0) {
+                val o = BitmapFactory.Options()
+                o.inJustDecodeBounds = true
+                BitmapFactory.decodeResource(ctx.resources, id, o)
+                var s = 1
+                while (o.outWidth / (s * 2) >= 400) s *= 2
+                val o2 = BitmapFactory.Options()
+                o2.inSampleSize = s
+                customKaaba = BitmapFactory.decodeResource(ctx.resources, id, o2)
+            }
+        } catch (e: Exception) {
+            customKaaba = null
+        }
+        return customKaaba
+    }
+
+    private fun poly(c: Canvas, p: Paint, left: Float, top: Float, size: Float, pts: FloatArray) {
+        val path = Path()
+        path.moveTo(left + pts[0] * size, top + pts[1] * size)
+        var i = 2
+        while (i < pts.size) {
+            path.lineTo(left + pts[i] * size, top + pts[i + 1] * size)
+            i += 2
+        }
+        path.close()
+        c.drawPath(path, p)
+    }
+
+    /** Kaaba icon: your own photo (kaaba.png) if added, otherwise a clean illustration. */
+    fun drawKaaba(ctx: Context, c: Canvas, left: Float, top: Float, size: Float) {
+        val r = size * 0.22f
+        val rect = RectF(left, top, left + size, top + size)
+        val img = photo(ctx)
+        if (img != null) {
+            val path = Path()
+            path.addRoundRect(rect, r, r, Path.Direction.CW)
+            c.save()
+            c.clipPath(path)
+            val bw = img.width.toFloat()
+            val bh = img.height.toFloat()
+            val sc = max(size / bw, size / bh)
+            val dw = bw * sc
+            val dh = bh * sc
+            val dst = RectF(left + (size - dw) / 2f, top + (size - dh) / 2f, left + (size + dw) / 2f, top + (size + dh) / 2f)
+            c.drawBitmap(img, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+            c.restore()
+            val ring = Paint(Paint.ANTI_ALIAS_FLAG)
+            ring.style = Paint.Style.STROKE
+            ring.strokeWidth = max(1f, size * 0.03f)
+            ring.color = 0x88F5C451.toInt()
+            c.drawRoundRect(rect, r, r, ring)
+            return
+        }
+        val tile = Paint(Paint.ANTI_ALIAS_FLAG)
+        tile.shader = LinearGradient(left, top, left, top + size, 0xFF14543F.toInt(), 0xFF062219.toInt(), Shader.TileMode.CLAMP)
+        c.drawRoundRect(rect, r, r, tile)
+
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+        glow.shader = RadialGradient(left + size * 0.5f, top + size * 0.55f, size * 0.55f, 0x55F5C451, 0x00F5C451, Shader.TileMode.CLAMP)
+        c.drawRoundRect(rect, r, r, glow)
+
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
+        shadow.color = 0x55000000
+        c.drawOval(RectF(left + size * 0.12f, top + size * 0.80f, left + size * 0.90f, top + size * 0.93f), shadow)
+
+        val front = Paint(Paint.ANTI_ALIAS_FLAG)
+        front.color = 0xFF1C1C1E.toInt()
+        val side = Paint(Paint.ANTI_ALIAS_FLAG)
+        side.color = 0xFF0B0B0C.toInt()
+        val topf = Paint(Paint.ANTI_ALIAS_FLAG)
+        topf.color = 0xFF343438.toInt()
+        val gold = Paint(Paint.ANTI_ALIAS_FLAG)
+        gold.color = 0xFFE8B84A.toInt()
+        val gold2 = Paint(Paint.ANTI_ALIAS_FLAG)
+        gold2.color = 0xFFB98A2A.toInt()
+
+        poly(c, front, left, top, size, floatArrayOf(0.18f, 0.36f, 0.60f, 0.36f, 0.60f, 0.84f, 0.18f, 0.84f))
+        poly(c, side, left, top, size, floatArrayOf(0.60f, 0.36f, 0.82f, 0.30f, 0.82f, 0.78f, 0.60f, 0.84f))
+        poly(c, topf, left, top, size, floatArrayOf(0.18f, 0.36f, 0.40f, 0.30f, 0.82f, 0.30f, 0.60f, 0.36f))
+        // gold belt (hizam)
+        poly(c, gold, left, top, size, floatArrayOf(0.18f, 0.46f, 0.60f, 0.46f, 0.60f, 0.52f, 0.18f, 0.52f))
+        poly(c, gold, left, top, size, floatArrayOf(0.60f, 0.456f, 0.82f, 0.396f, 0.82f, 0.444f, 0.60f, 0.504f))
+        // door
+        poly(c, gold2, left, top, size, floatArrayOf(0.36f, 0.60f, 0.50f, 0.60f, 0.50f, 0.84f, 0.36f, 0.84f))
+        poly(c, gold, left, top, size, floatArrayOf(0.38f, 0.62f, 0.48f, 0.62f, 0.48f, 0.84f, 0.38f, 0.84f))
+    }
+
+    fun kaabaBitmap(ctx: Context, px: Int): Bitmap {
+        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        drawKaaba(ctx, Canvas(b), 0f, 0f, px.toFloat())
+        return b
+    }
+
     // ------------------------------------------------------------------ entry
     fun render(ctx: Context, style: Int, w: Int, h: Int, d: Float): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -266,7 +441,7 @@ object WidgetRenderer {
 
     // -------------------------------------------------------------- flip clock
     private fun flipCard(c: Canvas, x: Float, y: Float, cw: Float, ch: Float, d: Float, digit: Int, pal: Pal) {
-        val r = 10f * d
+        val r = min(9f * d, cw * 0.22f)
         val rect = RectF(x, y, x + cw, y + ch)
         val path = Path()
         path.addRoundRect(rect, r, r, Path.Direction.CW)
@@ -286,11 +461,11 @@ object WidgetRenderer {
         // hinge line + side tabs, like a real flip clock
         val hinge = Paint()
         hinge.color = 0xCC000000.toInt()
-        c.drawRect(x, y + ch / 2f - 1.2f * d, x + cw, y + ch / 2f + 1.2f * d, hinge)
+        c.drawRect(x, y + ch / 2f - 1.1f * d, x + cw, y + ch / 2f + 1.1f * d, hinge)
         val tab = Paint(Paint.ANTI_ALIAS_FLAG)
         tab.color = al(pal.sub, 0xB0)
-        c.drawRoundRect(RectF(x - 2f * d, y + ch / 2f - 7f * d, x + 3f * d, y + ch / 2f + 7f * d), 2f * d, 2f * d, tab)
-        c.drawRoundRect(RectF(x + cw - 3f * d, y + ch / 2f - 7f * d, x + cw + 2f * d, y + ch / 2f + 7f * d), 2f * d, 2f * d, tab)
+        c.drawRoundRect(RectF(x - 1.5f * d, y + ch / 2f - 6f * d, x + 2.5f * d, y + ch / 2f + 6f * d), 2f * d, 2f * d, tab)
+        c.drawRoundRect(RectF(x + cw - 2.5f * d, y + ch / 2f - 6f * d, x + cw + 1.5f * d, y + ch / 2f + 6f * d), 2f * d, 2f * d, tab)
     }
 
     private fun flip(ctx: Context, c: Canvas, w: Int, h: Int, d: Float, n: NextPrayer, pal: Pal) {
@@ -311,7 +486,9 @@ object WidgetRenderer {
         c.drawText(n.name, pad, nameBase, nameP)
         val ur = paint(pal.accent, 22f * d, face, false)
         c.drawText(urduName(n.name), pad + nameP.measureText(n.name) + 9f * d, nameBase, ur)
-        chip(c, "Gujrat", wf - pad, pad - 2f * d, d, pal.accent)
+        val iconS = 30f * d
+        drawKaaba(ctx, c, wf - pad - iconS, pad - 4f * d, iconS)
+        chip(c, "Gujrat", wf - pad - iconS - 8f * d, pad - 1f * d, d, pal.accent)
         val headerBottom = nameBase + 8f * d
 
         // regions
@@ -322,24 +499,25 @@ object WidgetRenderer {
         val digitsBottom = hf - pad - schedH - creditH - labelH
         val areaH = digitsBottom - digitsTop
         val availW = wf - 2f * pad
-        val gapIn = 6f * d
-        val gapGrp = 16f * d
-        val cardW = (availW - gapGrp - 2f * gapIn) / 4f
-        val cardH = min(areaH, cardW * 1.3f)
+        val gapIn = 4f * d
+        val gapGrp = 9f * d
+        val cardW = (availW - 2f * gapGrp - 3f * gapIn) / 6f
+        val cardH = min(areaH, cardW * 1.35f)
         val cardY = digitsTop + (areaH - cardH) / 2f
 
-        val t = hm(n)
-        val digits = intArrayOf(t.first / 10, t.first % 10, t.second / 10, t.second % 10)
-        for (i in 0..3) {
+        val t = hms(n)
+        val digits = intArrayOf(t[0] / 10, t[0] % 10, t[1] / 10, t[1] % 10, t[2] / 10, t[2] % 10)
+        for (i in 0..5) {
             val x = pad + i * cardW + (i % 2) * gapIn + (i / 2) * (gapIn + gapGrp)
             flipCard(c, x, cardY, cardW, cardH, d, digits[i], pal)
         }
-        val lp = paint(pal.sub, 9f * d, null, true)
-        lp.letterSpacing = 0.15f
-        val g1 = pad + (2f * cardW + gapIn) / 2f
-        val g2 = pad + 2f * cardW + gapIn + gapGrp + (2f * cardW + gapIn) / 2f
-        drawAt(c, "HOURS", g1, digitsBottom + 9f * d, lp, 1, "H")
-        drawAt(c, "MINUTES", g2, digitsBottom + 9f * d, lp, 1, "H")
+        val lp = paint(pal.sub, 8.5f * d, null, true)
+        lp.letterSpacing = 0.12f
+        val names = arrayOf("HOURS", "MINUTES", "SECONDS")
+        for (g in 0..2) {
+            val gx = pad + g * (2f * cardW + gapIn + gapGrp) + (2f * cardW + gapIn) / 2f
+            drawAt(c, names[g], gx, digitsBottom + 9f * d, lp, 1, "H")
+        }
 
         // schedule row
         if (showSched) {
@@ -398,16 +576,18 @@ object WidgetRenderer {
         prog.color = 0xFF6EE7B7.toInt()
         c.drawArc(rect, -90f, 360f * frac(n), false, prog)
 
-        val t = hm(n)
-        val tp = paint(0xFFFFFFFF.toInt(), ringD * 0.26f, Typeface.create("sans-serif-condensed", Typeface.BOLD), true)
-        val ts = two(t.first) + ":" + two(t.second)
-        fit(tp, ts, ringD * 0.62f)
-        drawAt(c, ts, cx, cy - ringD * 0.05f, tp, 1, "8")
-        val sp = paint(0xFFA7F3D0.toInt(), ringD * 0.09f, null, false)
-        drawAt(c, "hr : min left", cx, cy + ringD * 0.20f, sp, 1, "h")
+        val t = hms(n)
+        val ts = timeText(t)
+        val tp = paint(0xFFFFFFFF.toInt(), ringD * 0.24f, Typeface.create("sans-serif-condensed", Typeface.BOLD), true)
+        fit(tp, ts, ringD * 0.72f)
+        drawAt(c, ts, cx, cy - ringD * 0.04f, tp, 1, "8")
+        val sp = paint(0xFFA7F3D0.toInt(), ringD * 0.085f, null, false)
+        drawAt(c, "hr : min : sec", cx, cy + ringD * 0.20f, sp, 1, "h")
 
         // text block
         val tx = pad + ringD + 18f * d
+        val iconS = 32f * d
+        drawKaaba(ctx, c, wf - pad - iconS, pad - 2f * d, iconS)
         val maxW = wf - pad - tx
         val s = min(1f, areaH / (110f * d))
         val y0 = cy - 46f * d * s
@@ -420,10 +600,10 @@ object WidgetRenderer {
         val up = paint(0xFF6EE7B7.toInt(), 26f * d * s, face, false)
         fit(up, urduName(n.name), maxW)
         drawAt(c, urduName(n.name), tx, y0 + 58f * d * s, up, 0, "\u0639")
-        val timeP = paint(0xFFFFFFFF.toInt(), 15f * d * s, null, true)
-        fit(timeP, n.timeText, maxW)
-        drawAt(c, n.timeText, tx, y0 + 86f * d * s, timeP, 0, "0")
-        chip(c, "Gujrat", wf - pad, pad - 2f * d, d, 0xFF6EE7B7.toInt())
+        val line = n.timeText + "  \u2022  Gujrat"
+        val timeP = paint(0xFFFFFFFF.toInt(), 13f * d * s, null, true)
+        fit(timeP, line, maxW)
+        drawAt(c, line, tx, y0 + 86f * d * s, timeP, 0, "0")
 
         if (showSched) {
             val top = hf - pad - schedH
@@ -457,18 +637,20 @@ object WidgetRenderer {
         val accent = 0xFF60A5FA.toInt()
         val leftW = wf * 0.40f
 
-        // left: countdown
+        // left: icon + countdown
         val lcx = pad + leftW / 2f
-        val lab = paint(0xFF8B93A1.toInt(), 9f * d, null, true)
-        lab.letterSpacing = 0.12f
-        drawAt(c, "NEXT PRAYER", lcx, pad + 6f * d, lab, 1, "N")
-        val t = hm(n)
-        val tp = paint(0xFFFFFFFF.toInt(), min(hf * 0.30f, 46f * d), Typeface.create("sans-serif-condensed", Typeface.BOLD), true)
-        val ts = two(t.first) + ":" + two(t.second)
+        val iconS = 26f * d
+        drawKaaba(ctx, c, pad, pad - 2f * d, iconS)
+        val lab = paint(0xFF8B93A1.toInt(), 8.5f * d, null, true)
+        lab.letterSpacing = 0.10f
+        drawAt(c, "NEXT PRAYER", pad + iconS + 6f * d, pad + 11f * d, lab, 0, "N")
+        val t = hms(n)
+        val ts = timeText(t)
+        val tp = paint(0xFFFFFFFF.toInt(), min(hf * 0.28f, 40f * d), Typeface.create("sans-serif-condensed", Typeface.BOLD), true)
         fit(tp, ts, leftW)
-        drawAt(c, ts, lcx, hf * 0.42f, tp, 1, "8")
-        val sp = paint(0xFF8B93A1.toInt(), 9f * d, null, false)
-        drawAt(c, "hours : minutes", lcx, hf * 0.42f + tp.textSize * 0.55f, sp, 1, "h")
+        drawAt(c, ts, lcx, hf * 0.45f, tp, 1, "8")
+        val sp = paint(0xFF8B93A1.toInt(), 8.5f * d, null, false)
+        drawAt(c, "hr : min : sec", lcx, hf * 0.45f + tp.textSize * 0.55f, sp, 1, "h")
         val np = paint(accent, 17f * d, null, true)
         fit(np, n.name, leftW)
         drawAt(c, n.name, lcx - 14f * d, hf - pad - 14f * d, np, 1, "A")
@@ -511,24 +693,26 @@ object WidgetRenderer {
         bg(c, w, h, d, 0xFF14161B.toInt(), 0xFF000000.toInt())
         val wf = w.toFloat()
         val hf = h.toFloat()
-        val pad = 11f * d
+        val pad = 10f * d
         val face = urdu(ctx)
+        val iconS = min(20f * d, hf * 0.26f)
+        drawKaaba(ctx, c, pad, pad - 1f * d, iconS)
         val np = paint(0xFF8B93A1.toInt(), min(12f * d, hf * 0.16f), null, true)
         np.letterSpacing = 0.08f
-        drawAt(c, n.name.uppercase(), pad, pad + 6f * d, np, 0, "A")
+        drawAt(c, n.name.uppercase(), pad + iconS + 6f * d, pad + iconS / 2f - 1f * d, np, 0, "A")
         val up = paint(0xFF34D399.toInt(), min(16f * d, hf * 0.22f), face, false)
-        drawAt(c, urduName(n.name), wf - pad, pad + 7f * d, up, 2, "\u0639")
-        val t = hm(n)
-        val tp = paint(0xFFFFFFFF.toInt(), hf * 0.40f, Typeface.create("sans-serif-condensed", Typeface.BOLD), true)
-        val ts = two(t.first) + ":" + two(t.second)
+        drawAt(c, urduName(n.name), wf - pad, pad + iconS / 2f, up, 2, "\u0639")
+        val ts = timeText(hms(n))
+        val tp = paint(0xFFFFFFFF.toInt(), hf * 0.36f, Typeface.create("sans-serif-condensed", Typeface.BOLD), true)
         fit(tp, ts, wf - 2f * pad)
-        drawAt(c, ts, wf / 2f, hf * 0.54f, tp, 1, "8")
-        val bp = paint(0xFF34D399.toInt(), min(11f * d, hf * 0.15f), null, true)
-        drawAt(c, "at " + n.timeText, wf / 2f, hf - pad - 2f * d, bp, 1, "a")
+        drawAt(c, ts, wf / 2f, hf * 0.58f, tp, 1, "8")
+        val bp = paint(0xFF34D399.toInt(), min(10.5f * d, hf * 0.15f), null, true)
+        drawAt(c, "at " + n.timeText, wf / 2f, hf - pad - 1f * d, bp, 1, "a")
     }
 }
 ''')
 
+# ================================================================= Kotlin: Refresher
 w(PKG + 'Refresher.kt', r'''package com.gujrat.prayerwidget
 
 import android.Manifest
@@ -544,6 +728,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.os.SystemClock
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -557,8 +742,8 @@ data class NextPrayer(
 )
 
 object Refresher {
-    private const val CHANNEL = "prayer_countdown"
-    private const val NOTIF_ID = 4101
+    const val NOTIF_ID = 4101
+    private const val CHANNEL = "prayer_live"
     private const val PREFS = "prayer_prefs"
 
     fun next(): NextPrayer {
@@ -597,7 +782,7 @@ object Refresher {
         val density = ctx.resources.displayMetrics.density
         var wPx = (wDp * density).toInt()
         var hPx = (hDp * density).toInt()
-        val maxPixels = 1200000
+        val maxPixels = 700000
         if (wPx.toLong() * hPx > maxPixels) {
             val k = Math.sqrt(maxPixels.toDouble() / (wPx.toDouble() * hPx.toDouble()))
             wPx = (wPx * k).toInt()
@@ -618,7 +803,8 @@ object Refresher {
         return v
     }
 
-    fun all(ctx: Context) {
+    /** Redraw every placed widget (called every second by the live service). */
+    fun updateWidgets(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
         val list = listOf<Pair<Class<*>, Int>>(
             Pair(FlipDarkWidget::class.java, WidgetRenderer.FLIP_DARK),
@@ -631,11 +817,15 @@ object Refresher {
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, item.first))
             for (id in ids) mgr.updateAppWidget(id, canvasViews(ctx, mgr, id, item.second))
         }
+    }
+
+    fun all(ctx: Context) {
+        updateWidgets(ctx)
         showCountdownNotification(ctx)
         scheduleTick(ctx)
     }
 
-    // Wake up once a minute so the next-prayer name and flip digits never get stuck
+    // Backup: wake up once a minute even if the live service is not running
     fun scheduleTick(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val at = (System.currentTimeMillis() / 60000 + 1) * 60000 + 1000
@@ -646,53 +836,206 @@ object Refresher {
         am.setAndAllowWhileIdle(AlarmManager.RTC, at, pi)
     }
 
-    // ---- lock-screen countdown (a live notification) ----
-    fun notificationEnabled(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("notif", true)
+    // ---------------------------------------------------------- live mode
+    fun liveEnabled(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("live", true)
 
-    fun setNotificationEnabled(ctx: Context, on: Boolean) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("notif", on).apply()
-        showCountdownNotification(ctx)
+    fun setLive(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("live", on).apply()
+        if (on) startLive(ctx) else stopLive(ctx)
+    }
+
+    fun startLive(ctx: Context) {
+        if (!liveEnabled(ctx)) return
+        try {
+            ContextCompat.startForegroundService(ctx, Intent(ctx, CountdownService::class.java))
+        } catch (e: Exception) {
+        }
+    }
+
+    fun stopLive(ctx: Context) {
+        try {
+            ctx.stopService(Intent(ctx, CountdownService::class.java))
+        } catch (e: Exception) {
+        }
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIF_ID)
+    }
+
+    // ----------------------------------------------------- notification
+    private fun ensureChannel(ctx: Context) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val ch = NotificationChannel(CHANNEL, "Prayer countdown", NotificationManager.IMPORTANCE_LOW)
+        ch.setShowBadge(false)
+        ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        nm.createNotificationChannel(ch)
+    }
+
+    fun buildNotification(ctx: Context): Notification {
+        ensureChannel(ctx)
+        val n = next()
+        val target = SystemClock.elapsedRealtime() + n.totalSecs * 1000L
+        val pkg = ctx.packageName
+        val small = RemoteViews(pkg, R.layout.notif_collapsed)
+        val big = RemoteViews(pkg, R.layout.notif_expanded)
+        val icon = WidgetRenderer.kaabaBitmap(ctx, 120)
+        val urdu = PrayerCalc.URDU[n.name] ?: ""
+
+        for (v in listOf(small, big)) {
+            v.setImageViewBitmap(R.id.n_icon, icon)
+            v.setTextViewText(R.id.n_name, n.name)
+            v.setTextViewText(R.id.n_urdu, urdu)
+            v.setTextViewText(R.id.n_time, "at " + n.timeText)
+            v.setChronometerCountDown(R.id.n_count, true)
+            v.setChronometer(R.id.n_count, target, null, true)
+        }
+        val nameIds = intArrayOf(R.id.n_p0_name, R.id.n_p1_name, R.id.n_p2_name, R.id.n_p3_name, R.id.n_p4_name)
+        val timeIds = intArrayOf(R.id.n_p0_time, R.id.n_p1_time, R.id.n_p2_time, R.id.n_p3_time, R.id.n_p4_time)
+        for (i in 0..4) {
+            val p = n.all[i]
+            val isNext = p.first == n.name
+            big.setTextViewText(nameIds[i], PrayerCalc.URDU[p.first] ?: "")
+            big.setTextViewText(timeIds[i], p.third)
+            big.setTextColor(nameIds[i], if (isNext) 0xFF34D399.toInt() else 0xCCFFFFFF.toInt())
+            big.setTextColor(timeIds[i], if (isNext) 0xFF34D399.toInt() else 0x99FFFFFF.toInt())
+        }
+
+        val open = PendingIntent.getActivity(
+            ctx, 1, Intent(ctx, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("Next prayer: " + n.name + " (" + n.timeText + ")")
+            .setContentText("Gujrat")
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(small)
+            .setCustomBigContentView(big)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(open)
+            .build()
     }
 
     fun showCountdownNotification(ctx: Context) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val granted = Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        if (!notificationEnabled(ctx) || !granted) {
+        if (!liveEnabled(ctx) || !granted) {
             nm.cancel(NOTIF_ID)
             return
         }
-        val ch = NotificationChannel(CHANNEL, "Prayer countdown", NotificationManager.IMPORTANCE_LOW)
-        ch.setShowBadge(false)
-        ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        nm.createNotificationChannel(ch)
-
-        val n = next()
-        val urdu = PrayerCalc.URDU[n.name] ?: ""
-        val open = PendingIntent.getActivity(
-            ctx, 1, Intent(ctx, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notif = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_recent_history)
-            .setContentTitle("Next: ${n.name} $urdu  (${n.timeText})")
-            .setContentText("Gujrat")
-            .setWhen(System.currentTimeMillis() + n.totalSecs * 1000)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
-            .setShowWhen(true)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(open)
-            .build()
-        nm.notify(NOTIF_ID, notif)
+        nm.notify(NOTIF_ID, buildNotification(ctx))
     }
 }
 ''')
 
+# ================================================================= Kotlin: service
+w(PKG + 'CountdownService.kt', r'''package com.gujrat.prayerwidget
+
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import androidx.core.content.ContextCompat
+
+/**
+ * Keeps the home-screen widgets ticking every second while the screen is on.
+ * It sleeps when the screen is off, so battery use stays small.
+ */
+class CountdownService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private var ticking = false
+    private var lastMinute = -1L
+
+    private val ticker: Runnable = object : Runnable {
+        override fun run() {
+            if (!ticking) return
+            val now = System.currentTimeMillis()
+            try {
+                Refresher.updateWidgets(this@CountdownService)
+                val minute = now / 60000L
+                if (minute != lastMinute) {
+                    lastMinute = minute
+                    Refresher.showCountdownNotification(this@CountdownService)
+                }
+            } catch (e: Exception) {
+            }
+            handler.postDelayed(this, 1000L - (System.currentTimeMillis() % 1000L) + 15L)
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> stopTicking()
+                else -> startTicking()
+            }
+        }
+    }
+
+    private fun startTicking() {
+        if (ticking) return
+        ticking = true
+        lastMinute = -1L
+        handler.post(ticker)
+    }
+
+    private fun stopTicking() {
+        ticking = false
+        handler.removeCallbacks(ticker)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        try {
+            val notif = Refresher.buildNotification(this)
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(Refresher.NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(Refresher.NOTIF_ID, notif)
+            }
+        } catch (e: Exception) {
+            stopSelf()
+            return
+        }
+        val f = IntentFilter()
+        f.addAction(Intent.ACTION_SCREEN_ON)
+        f.addAction(Intent.ACTION_SCREEN_OFF)
+        f.addAction(Intent.ACTION_USER_PRESENT)
+        ContextCompat.registerReceiver(this, screenReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (pm.isInteractive) startTicking()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        stopTicking()
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (e: Exception) {
+        }
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
+''')
+
+# ================================================================= Kotlin: widgets + receivers
 w(PKG + 'WidgetClasses.kt', r'''package com.gujrat.prayerwidget
 
 import android.appwidget.AppWidgetManager
@@ -707,6 +1050,7 @@ abstract class CanvasWidget : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         Refresher.scheduleTick(context)
+        Refresher.startLive(context)
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -715,6 +1059,7 @@ abstract class CanvasWidget : AppWidgetProvider() {
         }
         Refresher.scheduleTick(context)
         Refresher.showCountdownNotification(context)
+        Refresher.startLive(context)
     }
 
     // user resized the widget: redraw for the new size
@@ -757,16 +1102,21 @@ class TickReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Refresher.all(context)
+        Refresher.startLive(context)
     }
 }
 ''')
 
+# ================================================================= Kotlin: launcher screen
 w(PKG + 'MainActivity.kt', r'''package com.gujrat.prayerwidget
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
@@ -794,27 +1144,38 @@ class MainActivity : Activity() {
 
         val info = TextView(this)
         info.text = "\nWidget lagane ke liye: home screen par khali jagah long-press karein, " +
-            "Widgets kholein aur Prayer wale 5 styles mein se chunein. " +
-            "Widget ko resize bhi kar sakte hain.\n\n" +
-            "Lock screen par countdown dekhne ke liye neeche ON dabayein aur notification allow karein.\n"
+            "Widgets kholein aur Prayer wale 5 styles mein se chunein. Widget resize bhi ho sakta hai.\n\n" +
+            "Live mode ON rakhein: is se widgets mein seconds har second chalte hain aur " +
+            "lock screen par countdown notification aati hai.\n\n" +
+            "Agar seconds ruk jayein to Battery ko Unrestricted kar dein (neeche button).\n"
         info.textSize = 14f
         info.setTextColor(0xFFCCCCCC.toInt())
         root.addView(info)
 
         val on = Button(this)
-        on.text = "Lock screen countdown ON"
+        on.text = "Live mode ON (seconds + notification)"
         on.setOnClickListener {
             if (Build.VERSION.SDK_INT >= 33) {
                 requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
             }
-            Refresher.setNotificationEnabled(this, true)
+            Refresher.setLive(this, true)
+            Refresher.all(this)
         }
         root.addView(on)
 
         val off = Button(this)
-        off.text = "Lock screen countdown OFF"
-        off.setOnClickListener { Refresher.setNotificationEnabled(this, false) }
+        off.text = "Live mode OFF"
+        off.setOnClickListener { Refresher.setLive(this, false) }
         root.addView(off)
+
+        val batt = Button(this)
+        batt.text = "App settings (Battery > Unrestricted)"
+        batt.setOnClickListener {
+            val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            i.data = Uri.parse("package:" + packageName)
+            startActivity(i)
+        }
+        root.addView(batt)
 
         // live previews of the 5 widget styles
         val wPx = resources.displayMetrics.widthPixels - 2 * pad
@@ -840,11 +1201,13 @@ class MainActivity : Activity() {
         scroll.addView(root)
         setContentView(scroll)
         Refresher.all(this)
+        Refresher.startLive(this)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         Refresher.all(this)
+        Refresher.startLive(this)
     }
 }
 ''')
